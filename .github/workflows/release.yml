@@ -1,6 +1,6 @@
 name: Release Sovereign Xcode Build Optimizer
 
-on:
+"on":
   push:
     tags:
       - 'v*.*.*'
@@ -23,7 +23,7 @@ jobs:
           mkdir -p dist/bin dist/lib build/arm64 build/x86_64
           echo "Building on macOS runner: $(uname -m) $(uname -s) $(sw_vers -productVersion)"
 
-      - name: Compile Native C++ Engine (Universal: arm64 + x86_64)
+      - name: "Compile Native C++ Engine (Universal: arm64 + x86_64)"
         run: |
           echo "=== 1. Compiling xcode_build_optimizer for arm64 ==="
           clang++ -O3 -std=c++17 -target arm64-apple-macos12 \
@@ -41,7 +41,7 @@ jobs:
 
           lipo -info dist/bin/sovereign-xcode-optimizer
 
-      - name: Compile Sovereign Swiftc Proxy (Universal: arm64 + x86_64)
+      - name: "Compile Sovereign Swiftc Proxy (Universal: arm64 + x86_64)"
         run: |
           echo "=== 1. Compiling sovereign_swiftc for arm64 ==="
           clang++ -O3 -std=c++17 -target arm64-apple-macos12 \
