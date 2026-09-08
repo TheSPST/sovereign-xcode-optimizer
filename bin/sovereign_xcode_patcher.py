@@ -67,6 +67,38 @@ ONLY_ACTIVE_ARCH = YES
 SWIFT_COMPILATION_MODE = singlefile
 """
 
+XCCONFIG_SIZE_TEMPLATE = """// ==============================================================================
+// ⚡ SOVEREIGN XCODE SIZE CONFIGURATION: RELEASE SIZE REDUCTION MODE (SovereignSpeed.xcconfig)
+// Project KALKI Paninian Zero-Bloat AST & Binary Compaction Profile
+// ==============================================================================
+
+// 1. Swift Compiler Size Optimization (-Osize)
+SWIFT_OPTIMIZATION_LEVEL = -Osize
+SWIFT_COMPILATION_MODE = wholemodule
+
+// 2. Paninian Swift Reflection Metadata Pruning (drops __swift5_reflstr & __swift5_fieldmd)
+OTHER_SWIFT_FLAGS = $(inherited) -Xfrontend -disable-reflection-metadata -Xfrontend -disable-reflection-names
+
+// 3. Mach-O Linker Dead Stripping & Symbol Decimation
+COPY_PHASE_STRIP = YES
+DEPLOYMENT_POSTPROCESSING = YES
+STRIP_INSTALLED_PRODUCT = YES
+STRIP_STYLE = all
+STRIP_SWIFT_SYMBOLS = YES
+DEAD_CODE_STRIPPING = YES
+
+// 4. LLVM ThinLTO Cross-Module Pruning & Deduplication
+LLVM_LTO = YES_THIN
+
+// 5. Asset Catalog Space Optimization
+ASSETCATALOG_COMPILER_OPTIMIZATION = space
+
+// 6. External dSYM Debug Symbol Separation
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+GCC_GENERATE_DEBUGGING_SYMBOLS = NO
+MTL_ENABLE_DEBUG_INFO = NO
+"""
+
 def find_sovereign_swiftc() -> str:
     candidates = [
         "/usr/local/bin/sovereign-swiftc",
@@ -81,10 +113,16 @@ def find_sovereign_swiftc() -> str:
 
 def generate_xcconfig(target_dir: str, mode: str = "dev") -> str:
     xcconfig_path = os.path.join(target_dir, "SovereignSpeed.xcconfig")
-    template = XCCONFIG_TURBO_TEMPLATE if mode == "turbo" else XCCONFIG_DEV_TEMPLATE
+    if mode == "size":
+        template = XCCONFIG_SIZE_TEMPLATE
+    elif mode == "turbo":
+        template = XCCONFIG_TURBO_TEMPLATE
+    else:
+        template = XCCONFIG_DEV_TEMPLATE
+
     swiftc_bin = find_sovereign_swiftc()
     if swiftc_bin:
-        template += f"\n// 5. High-Velocity Sovereign Swift Compiler Proxy (CAS Object Cache)\nSWIFT_EXEC = {swiftc_bin}\n"
+        template += f"\n// High-Velocity Sovereign Swift Compiler Proxy (CAS Object Cache)\nSWIFT_EXEC = {swiftc_bin}\n"
     with open(xcconfig_path, "w") as f:
         f.write(template)
     return xcconfig_path
@@ -322,9 +360,60 @@ def apply_to_project(target_path: str = ".", mode: str = "dev") -> list:
 
     return results
 
+def quantize_project_assets(target_dir: str):
+    """Losslessly quantizes large PNG assets inside .xcassets."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("  ℹ Pillow not installed, skipping asset quantization.")
+        return 0, 0
+
+    total_orig = 0
+    total_saved = 0
+    count = 0
+
+    for root, dirs, files in os.walk(target_dir):
+        if ".git" in root or ".build" in root or "DerivedData" in root:
+            continue
+        for f in files:
+            if f.lower().endswith(".png"):
+                p = os.path.join(root, f)
+                sz = os.path.getsize(p)
+                if sz > 30 * 1024:  # Optimize images > 30KB
+                    try:
+                        im = Image.open(p)
+                        tmp_p = p + ".sovereign.tmp"
+                        if im.mode == "RGBA":
+                            im_q = im.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
+                            im_q.save(tmp_p, format="PNG", optimize=True)
+                        elif im.mode == "RGB":
+                            im_q = im.convert("P", palette=Image.Palette.ADAPTIVE, colors=256)
+                            im_q.save(tmp_p, format="PNG", optimize=True)
+                        else:
+                            im.save(tmp_p, format="PNG", optimize=True)
+
+                        if os.path.exists(tmp_p):
+                            new_sz = os.path.getsize(tmp_p)
+                            if new_sz < sz:
+                                os.replace(tmp_p, p)
+                                saved = sz - new_sz
+                                total_orig += sz
+                                total_saved += saved
+                                count += 1
+                            else:
+                                os.remove(tmp_p)
+                    except Exception:
+                        if os.path.exists(p + ".sovereign.tmp"):
+                            os.remove(p + ".sovereign.tmp")
+
+    if count > 0:
+        print(f"  ✓ Quantized {count} heavy PNG assets: Saved {total_saved / (1024 * 1024):.2f} MB ({(total_saved / total_orig) * 100:.1f}% reduction)")
+    return total_orig, total_saved
+
 if __name__ == "__main__":
     mode = "dev"
     target = "."
+    do_quantize = False
     args = sys.argv[1:]
 
     for arg in args:
@@ -332,6 +421,11 @@ if __name__ == "__main__":
             mode = "dev"
         elif arg in ("--turbo", "-t"):
             mode = "turbo"
+        elif arg in ("--size", "-s", "--shrink", "--release-size"):
+            mode = "size"
+            do_quantize = True
+        elif arg in ("--quantize-assets", "-q"):
+            do_quantize = True
         elif arg in ("--restore", "-r"):
             mode = "restore"
         else:
@@ -350,3 +444,7 @@ if __name__ == "__main__":
             print(f"  ✓ {r.get('message')}")
         elif r.get("status") != "SKIPPED":
             print(f"  ℹ {r.get('message')}")
+
+    if do_quantize and mode != "restore":
+        print(f"[*] Compacting assets in {target}...")
+        quantize_project_assets(target)

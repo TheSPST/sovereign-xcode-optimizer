@@ -58,11 +58,17 @@ def is_macho_binary(path):
         return False
 
 class SovereignIPAOptimizer:
-    def __init__(self, ipa_path, output_path=None, sign_identity=None, verbose=False):
+    def __init__(self, ipa_path, output_path=None, sign_identity=None, verbose=False,
+                 do_thin=True, thin_arch="arm64", do_strip=True, do_assets=True, do_junk=True):
         self.ipa_path = os.path.abspath(ipa_path)
         self.output_path = os.path.abspath(output_path) if output_path else None
         self.sign_identity = sign_identity
         self.verbose = verbose
+        self.do_thin = do_thin
+        self.thin_arch = thin_arch
+        self.do_strip = do_strip
+        self.do_assets = do_assets
+        self.do_junk = do_junk
         self.work_dir = None
         self.app_dir = None
         self.stats = {
@@ -176,20 +182,32 @@ class SovereignIPAOptimizer:
             print(f"      -> Target App: {os.path.basename(self.app_dir)}")
 
             # Step 2: Bundle Hygiene (Sweep Junk)
-            print("\n[2/7] Sweeping bundle junk & non-production files...")
-            self._sweep_junk()
+            if self.do_junk:
+                print("\n[2/7] Sweeping bundle junk & non-production files...")
+                self._sweep_junk()
+            else:
+                print("\n[2/7] Skipping bundle junk sweeping (--no-junk)...")
 
             # Step 3: Mach-O Architecture Thinning (lipo -thin arm64)
-            print("\n[3/7] Thinning Mach-O architectures to arm64...")
-            self._thin_machos()
+            if self.do_thin:
+                print(f"\n[3/7] Thinning Mach-O architectures to {self.thin_arch}...")
+                self._thin_machos()
+            else:
+                print("\n[3/7] Skipping architecture thinning (--no-thin)...")
 
             # Step 4: Mach-O Symbol & Linker Decimation (strip -x -S)
-            print("\n[4/7] Decimating Mach-O symbol tables & debug segments...")
-            self._strip_machos()
+            if self.do_strip:
+                print("\n[4/7] Decimating Mach-O symbol tables & debug segments...")
+                self._strip_machos()
+            else:
+                print("\n[4/7] Skipping symbol stripping (--no-strip)...")
 
             # Step 5: Asset & Loose Media Quantization
-            print("\n[5/7] Compacting raster images & loose assets...")
-            self._compact_assets()
+            if self.do_assets:
+                print("\n[5/7] Compacting raster images & loose assets...")
+                self._compact_assets()
+            else:
+                print("\n[5/7] Skipping asset compaction (--no-assets)...")
 
             # Step 6: Code Signing Restoration
             print("\n[6/7] Handling code signature...")
@@ -376,6 +394,11 @@ def main():
     opt_parser.add_argument("ipa", help="Path to input .ipa file")
     opt_parser.add_argument("-o", "--output", help="Path to output .ipa file (default: <name>_optimized.ipa)")
     opt_parser.add_argument("--sign", help="Optional codesign identity for re-signing (e.g. '-' or 'Apple Development')")
+    opt_parser.add_argument("--no-thin", action="store_true", help="Skip Mach-O architecture thinning")
+    opt_parser.add_argument("--thin-arch", default="arm64", help="Architecture to thin to (default: arm64)")
+    opt_parser.add_argument("--no-strip", action="store_true", help="Skip Mach-O symbol table stripping")
+    opt_parser.add_argument("--no-assets", action="store_true", help="Skip PNG asset palette quantization")
+    opt_parser.add_argument("--no-junk", action="store_true", help="Skip cleaning .DS_Store, headers, and swiftmodules")
     opt_parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
 
     args = parser.parse_args()
@@ -384,7 +407,17 @@ def main():
         opt = SovereignIPAOptimizer(args.ipa)
         opt.audit()
     elif args.command == "optimize":
-        opt = SovereignIPAOptimizer(args.ipa, output_path=args.output, sign_identity=args.sign, verbose=args.verbose)
+        opt = SovereignIPAOptimizer(
+            args.ipa,
+            output_path=args.output,
+            sign_identity=args.sign,
+            verbose=args.verbose,
+            do_thin=not args.no_thin,
+            thin_arch=args.thin_arch,
+            do_strip=not args.no_strip,
+            do_assets=not args.no_assets,
+            do_junk=not args.no_junk
+        )
         opt.optimize()
 
 if __name__ == "__main__":
