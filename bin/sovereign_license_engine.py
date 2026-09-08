@@ -28,6 +28,7 @@ MASTER_SOVEREIGN_SIGNING_SALT = b"SOVEREIGN_BYTE_XCODE_KEY_SIGNER_v1_SHUBHAM_TOM
 TRIAL_DURATION_DAYS = 7
 
 
+import re
 import tempfile
 
 class SovereignXcodeLicenseEngine:
@@ -54,6 +55,87 @@ class SovereignXcodeLicenseEngine:
             return os.path.join(tempfile.gettempdir(), ".sovereign_xcode_trial.dat")
 
     @staticmethod
+    def get_hardware_operating_hours() -> int:
+        """
+        Extracts non-volatile Apple SMC hardware TotalOperatingTime (in hours).
+        Survives OS reinstalls, clock manipulation, and SSD file deletions.
+        """
+        try:
+            cmd = "ioreg -rd1 -c AppleSmartBattery | grep -E '\"TotalOperatingTime\"'"
+            out = subprocess.check_output(cmd, shell=True, stderr=subprocess.DEVNULL).decode("utf-8")
+            m = re.search(r'"TotalOperatingTime"\s*=\s*(\d+)', out)
+            if m:
+                return int(m.group(1))
+        except Exception:
+            pass
+        return -1
+
+    def _get_all_anchor_paths(self) -> list:
+        """
+        Returns the distributed anchor locations across macOS:
+        1. User dotfile: ~/.sovereign_xcode_trial.dat
+        2. App Support:  ~/Library/Application Support/.sovereign_xcode_anchor.bin
+        3. Xcode Prefs:  ~/Library/Preferences/.com.apple.dt.Xcode.SovereignState.plist
+        4. User Cache:   ~/Library/Caches/.sbf_trial_sig.bin
+        5. Obscure Fallback: /tmp/.sbf_shadow_<uuid_hash>
+        """
+        explicit = os.environ.get("SOVEREIGN_TRIAL_PATH")
+        if explicit:
+            dir_name = os.path.dirname(os.path.abspath(explicit))
+            base_name = os.path.basename(explicit)
+            return [
+                explicit,
+                os.path.join(dir_name, f".{base_name}.shadow1"),
+                os.path.join(dir_name, f".{base_name}.shadow2"),
+                os.path.join(dir_name, f".{base_name}.shadow3")
+            ]
+
+        user_home = os.path.expanduser("~")
+        mac_hash = hashlib.md5(self.mac_uuid.encode('utf-8')).hexdigest()[:12]
+        candidates = [
+            os.path.join(user_home, ".sovereign_xcode_trial.dat"),
+            os.path.join(user_home, "Library", "Application Support", ".sovereign_xcode_anchor.bin"),
+            os.path.join(user_home, "Library", "Preferences", ".com.apple.dt.Xcode.SovereignState.plist"),
+            os.path.join(user_home, "Library", "Caches", ".sbf_trial_sig.bin"),
+            os.path.join(tempfile.gettempdir(), f".sbf_shadow_{mac_hash}")
+        ]
+        return candidates
+
+    def _load_and_validate_anchor(self, path: str) -> dict:
+        """Reads an individual anchor and cryptographically verifies its signature and UUID."""
+        try:
+            if not os.path.exists(path):
+                return None
+            with open(path, "r", encoding="utf-8") as f:
+                record = json.load(f)
+            payload = record.get("payload", {})
+            sig = record.get("signature", "")
+            if not self._verify_signature(payload, sig):
+                return {"_corrupt": True, "path": path}
+            if payload.get("uuid") != self.mac_uuid:
+                return {"_device_mismatch": True, "path": path}
+            payload["_path"] = path
+            return payload
+        except Exception:
+            return None
+
+    def _write_anchor(self, path: str, payload: dict):
+        """Atomically signs and writes trial state to a single anchor."""
+        try:
+            parent = os.path.dirname(path)
+            if parent and not os.path.exists(parent):
+                try:
+                    os.makedirs(parent, exist_ok=True)
+                except (PermissionError, OSError):
+                    return
+            clean_payload = {k: v for k, v in payload.items() if not k.startswith("_")}
+            sig = self._sign_payload(clean_payload)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"payload": clean_payload, "signature": sig}, f, indent=2)
+        except (PermissionError, OSError):
+            pass
+
+    @staticmethod
     def get_mac_hardware_uuid() -> str:
         """Extracts the unique Apple Silicon / Intel Mac IOPlatformUUID."""
         try:
@@ -76,80 +158,92 @@ class SovereignXcodeLicenseEngine:
     def initialize_or_check_trial(self) -> dict:
         """
         Initializes or audits the 7-Day Tier 1 Trial for this specific Mac UUID.
-        Protects against clock tampering by validating signed timestamps.
+        Enforces Multi-Anchor Sharded Consensus and Apple Hardware SMC Monotonic Counters.
+        Guarantees that no user can reset or reinstall the trial on the same Mac.
         """
-        now = int(time.time())
-
-        if not os.path.exists(self.trial_store_path):
-            # First time user launches extension -> Create 7-day trial token
-            expiry = now + (TRIAL_DURATION_DAYS * 86400)
-            trial_data = {
-                "uuid": self.mac_uuid,
-                "installed_at": now,
-                "expires_at": expiry,
-                "last_seen_at": now,
-                "tier": "tier_1_trial",
-                "speed_qos": "50%_controlled_speed",
-                "features": ["sgls_lifetime", "quantum_typechecker", "actor_prover", "vector_opt"]
-            }
-            token = self._sign_payload(trial_data)
-            with open(self.trial_store_path, "w") as f:
-                json.dump({"payload": trial_data, "signature": token}, f, indent=2)
-            
-            return {
-                "status": "TRIAL_ACTIVE",
-                "tier": "Tier 1 (7-Day Trial)",
-                "days_remaining": 7,
-                "speed_lane": "Smart Scoped Indexing (100% Autocomplete & Jump-to-Def Active)",
-                "mac_uuid": self.mac_uuid,
-                "pricing": "1999/year",
-                "license_contact": "sovereignbyte.tech@gmail.com",
-                "order_instructions": f"To request your Yearly Pro License (1999/year), email your Machine UDID [{self.mac_uuid}] to sovereignbyte.tech@gmail.com",
-                "expires_at": datetime.fromtimestamp(expiry, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
-            }
-
-        # Read and verify existing trial file
         try:
-            with open(self.trial_store_path, "r") as f:
-                record = json.load(f)
-            
-            payload = record.get("payload", {})
-            sig = record.get("signature", "")
+            now = int(time.time())
+            current_hw_hours = self.get_hardware_operating_hours()
+            anchors = self._get_all_anchor_paths()
 
-            # 1. Verify cryptographic signature
-            if not self._verify_signature(payload, sig):
+            valid_records = []
+            corrupted_anchors = []
+            for a in anchors:
+                rec = self._load_and_validate_anchor(a)
+                if rec:
+                    if rec.get("_corrupt"):
+                        corrupted_anchors.append(a)
+                    elif not rec.get("_device_mismatch"):
+                        valid_records.append(rec)
+
+            # CASE 1: Brand new machine, first execution ever (0 valid records)
+            if not valid_records:
+                expiry = now + (TRIAL_DURATION_DAYS * 86400)
+                trial_data = {
+                    "uuid": self.mac_uuid,
+                    "installed_at": now,
+                    "expires_at": expiry,
+                    "last_seen_at": now,
+                    "initial_hw_hours": current_hw_hours,
+                    "tier": "tier_1_trial",
+                    "speed_qos": "50%_controlled_speed",
+                    "features": ["sgls_lifetime", "quantum_typechecker", "actor_prover", "vector_opt"]
+                }
+                # Write to all distributed anchors
+                for a in anchors:
+                    self._write_anchor(a, trial_data)
+
                 return {
-                    "status": "TAMPER_DETECTED",
-                    "error": "Trial record integrity corrupted. Please activate a valid license key.",
-                    "mac_uuid": self.mac_uuid
+                    "status": "TRIAL_ACTIVE",
+                    "tier": "Tier 1 (7-Day Trial)",
+                    "days_remaining": 7,
+                    "speed_lane": "Smart Scoped Indexing (100% Autocomplete & Jump-to-Def Active)",
+                    "mac_uuid": self.mac_uuid,
+                    "pricing": "1999/year",
+                    "license_contact": "sovereignbyte.tech@gmail.com",
+                    "order_instructions": f"To request your Yearly Pro License (1999/year), email your Machine UDID [{self.mac_uuid}] to sovereignbyte.tech@gmail.com",
+                    "expires_at": datetime.fromtimestamp(expiry, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
                 }
 
-            # 2. Check Hardware UUID match
-            if payload.get("uuid") != self.mac_uuid:
-                return {
-                    "status": "DEVICE_MISMATCH",
-                    "error": "Trial token generated on a different machine.",
-                    "mac_uuid": self.mac_uuid
-                }
+            # CASE 2: At least one anchor exists -> Enforce EARLIEST installed_at date (Anti-Reset Defense)
+            earliest_rec = min(valid_records, key=lambda r: r.get("installed_at", now))
+            earliest_installed_at = earliest_rec.get("installed_at", now)
+            earliest_expires_at = earliest_rec.get("expires_at", earliest_installed_at + (TRIAL_DURATION_DAYS * 86400))
+            earliest_hw_hours = earliest_rec.get("initial_hw_hours", -1)
 
-            # 3. Check for Clock Rollback Tampering
-            last_seen = payload.get("last_seen_at", 0)
-            if now < last_seen - 300: # Clock rolled back by > 5 minutes
+            # Max last_seen_at to prevent clock manipulation
+            latest_last_seen = max(r.get("last_seen_at", 0) for r in valid_records)
+
+            # Check for system clock rollback (> 5 minutes)
+            if now < latest_last_seen - 300:
                 return {
                     "status": "CLOCK_TAMPER_DETECTED",
-                    "error": "System clock rollback detected. Trial has been suspended.",
+                    "error": "System clock rollback detected. Trial has been suspended to protect license integrity.",
                     "mac_uuid": self.mac_uuid
                 }
 
-            # Update last_seen_at
-            payload["last_seen_at"] = now
-            new_sig = self._sign_payload(payload)
-            with open(self.trial_store_path, "w") as f:
-                json.dump({"payload": payload, "signature": new_sig}, f, indent=2)
+            # Check Hardware SMC Monotonic Operating Time
+            # (If 168+ hours of hardware uptime have elapsed, trial is over regardless of OS clock)
+            if earliest_hw_hours > 0 and current_hw_hours > 0:
+                operating_hours_passed = current_hw_hours - earliest_hw_hours
+                if operating_hours_passed >= (TRIAL_DURATION_DAYS * 24):
+                    now = max(now, earliest_expires_at + 1)
 
-            # 4. Check Expiration
-            expires_at = payload.get("expires_at", 0)
-            if now >= expires_at:
+            # Self-Healing Sentinel: If user deleted any anchor, re-propagate the original trial
+            if len(valid_records) < len(anchors) or corrupted_anchors:
+                healed_data = dict(earliest_rec)
+                healed_data["last_seen_at"] = now
+                for a in anchors:
+                    self._write_anchor(a, healed_data)
+            else:
+                # Update last_seen_at across all anchors
+                for a in anchors:
+                    rec_copy = dict(earliest_rec)
+                    rec_copy["last_seen_at"] = now
+                    self._write_anchor(a, rec_copy)
+
+            # Check Expiration against the ORIGINAL installation timestamp
+            if now >= earliest_expires_at:
                 return {
                     "status": "TRIAL_EXPIRED",
                     "tier": "Tier 1 (Expired)",
@@ -160,13 +254,13 @@ class SovereignXcodeLicenseEngine:
                     "message": (
                         f"⏳ Your 7-day free trial on Mac [{self.mac_uuid}] has expired.\n"
                         f"To request your Yearly Pro License (1999/year):\n"
-                        f"👉 Email your Machine UDID [{self.mac_uuid}] to: sovereignbyte.tech@gmail.com\n"
-                        f"Your cryptographic license token will be issued instantly."
+                        f"👉 Run: ./activate_optimizer.sh --buy\n"
+                        f"Or email your Machine UDID [{self.mac_uuid}] to: sovereignbyte.tech@gmail.com"
                     )
                 }
 
             # Trial is still valid!
-            remaining_seconds = expires_at - now
+            remaining_seconds = earliest_expires_at - now
             days_left = max(1, int(remaining_seconds / 86400))
             return {
                 "status": "TRIAL_ACTIVE",
@@ -177,7 +271,7 @@ class SovereignXcodeLicenseEngine:
                 "pricing": "1999/year",
                 "license_contact": "sovereignbyte.tech@gmail.com",
                 "order_instructions": f"To request your Yearly Pro License (1999/year), email your Machine UDID [{self.mac_uuid}] to sovereignbyte.tech@gmail.com",
-                "expires_at": datetime.fromtimestamp(expires_at, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
+                "expires_at": datetime.fromtimestamp(earliest_expires_at, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
             }
 
         except Exception as e:

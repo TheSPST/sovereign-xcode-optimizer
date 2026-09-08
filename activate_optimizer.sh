@@ -96,8 +96,10 @@ if [ -f "license.key" ]; then
 fi
 
 /usr/bin/python3 - <<EOF
-import sys
+import sys, os
 sys.path.insert(0, ".")
+sys.path.insert(0, "./bin")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__ if '__file__' in locals() else '.')), "bin"))
 from sovereign_license_engine import SovereignXcodeLicenseEngine
 
 engine = SovereignXcodeLicenseEngine()
