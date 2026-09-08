@@ -1,7 +1,7 @@
 class SovereignXcodeOptimizer < Formula
   desc "Hardware-saturating Xcode build accelerator & universal IPA binary size reducer"
   homepage "https://github.com/TheSPST/sovereign-xcode-optimizer"
-  url "https://github.com/TheSPST/sovereign-xcode-optimizer/archive/refs/heads/main.tar.gz"
+  url "https://github.com/TheSPST/sovereign-xcode-optimizer.git", branch: "main"
   version "1.0.0"
   license "Commercial"
 
