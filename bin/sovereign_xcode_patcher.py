@@ -185,6 +185,54 @@ def restore_podfile(directory: str) -> dict:
         return {"status": "RESTORED", "message": "Podfile restored from backup"}
     return {"status": "SKIPPED", "message": "No Podfile backup found"}
 
+def attach_to_xcscheme(xcscheme_path: str) -> dict:
+    """Injects automatic Sovereign Build PreAction into an Xcode scheme for per-build execution."""
+    if not os.path.exists(xcscheme_path):
+        return {"status": "ERROR", "message": "Scheme not found"}
+
+    with open(xcscheme_path, "r", encoding="utf-8", errors="ignore") as f:
+        content = f.read()
+
+    if "Sovereign Xcode Build Optimizer" in content:
+        return {"status": "ALREADY_ATTACHED", "xcscheme": os.path.basename(xcscheme_path)}
+
+    backup_path = xcscheme_path + ".sovereign.bak"
+    if not os.path.exists(backup_path):
+        shutil.copy2(xcscheme_path, backup_path)
+
+    preaction_xml = """         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "⚡ Sovereign Xcode Build Optimizer"
+               scriptText = "if command -v sovereign-xcode-optimizer &gt;/dev/null 2&gt;&amp;1; then&#10;  sovereign-xcode-optimizer &quot;${PROJECT_DIR}&quot;&#10;fi&#10;">
+            </ActionContent>
+         </ExecutionAction>
+"""
+
+    if "<PreActions>" in content:
+        new_content = content.replace("<PreActions>", "<PreActions>\n" + preaction_xml, 1)
+    elif "<BuildAction" in content:
+        idx = content.find(">", content.find("<BuildAction"))
+        if idx != -1:
+            new_content = content[:idx+1] + "\n      <PreActions>\n" + preaction_xml + "      </PreActions>" + content[idx+1:]
+        else:
+            return {"status": "SKIPPED", "xcscheme": os.path.basename(xcscheme_path)}
+    else:
+        return {"status": "SKIPPED", "xcscheme": os.path.basename(xcscheme_path)}
+
+    with open(xcscheme_path, "w", encoding="utf-8") as f:
+        f.write(new_content)
+
+    return {"status": "ATTACHED", "xcscheme": os.path.basename(xcscheme_path)}
+
+def restore_xcscheme(xcscheme_path: str) -> dict:
+    backup_path = xcscheme_path + ".sovereign.bak"
+    if os.path.exists(backup_path):
+        shutil.copy2(backup_path, xcscheme_path)
+        os.remove(backup_path)
+        return {"status": "RESTORED", "xcscheme": os.path.basename(xcscheme_path)}
+    return {"status": "SKIPPED", "xcscheme": os.path.basename(xcscheme_path)}
+
 def restore_pbxproj(pbxproj_path: str) -> dict:
     backup_path = pbxproj_path + ".sovereign.bak"
     if os.path.exists(backup_path):
@@ -318,6 +366,9 @@ def apply_to_project(target_path: str = ".", mode: str = "dev") -> list:
             pbx = os.path.join(p, "project.pbxproj")
             res = restore_pbxproj(pbx)
             results.append(res)
+            # Restore schemes
+            for sc in glob.glob(os.path.join(p, "xcshareddata", "xcschemes", "*.xcscheme")) + glob.glob(os.path.join(p, "xcuserdata", "*", "xcschemes", "*.xcscheme")):
+                results.append(restore_xcscheme(sc))
         pod_res = restore_podfile(base_dir)
         results.append(pod_res)
         # Remove SovereignSpeed.xcconfig if present
@@ -326,30 +377,25 @@ def apply_to_project(target_path: str = ".", mode: str = "dev") -> list:
             os.remove(xcconfig)
         return results
 
-    # Dev or Turbo mode:
+    # Dev, Turbo, or Size mode:
     # 1. Patch Podfile if present
     pod_res = patch_podfile(base_dir)
     results.append(pod_res)
 
     # 2. Patch .xcodeproj projects
-    if abs_target.endswith(".xcodeproj"):
-        proj_dir = os.path.dirname(abs_target)
-        xcconfig = generate_xcconfig(proj_dir, mode)
-        pbx = os.path.join(abs_target, "project.pbxproj")
-        res = patch_pbxproj(pbx, mode)
-        res["xcconfig"] = xcconfig
-        results.append(res)
-        return results
-
-    projs = find_xcodeproj_files(abs_target)
-    if projs:
-        for p in projs:
+    target_projs = [abs_target] if abs_target.endswith(".xcodeproj") else find_xcodeproj_files(abs_target)
+    if target_projs:
+        for p in target_projs:
             proj_dir = os.path.dirname(p)
             xcconfig = generate_xcconfig(proj_dir, mode)
             pbx = os.path.join(p, "project.pbxproj")
             res = patch_pbxproj(pbx, mode)
             res["xcconfig"] = xcconfig
             results.append(res)
+            # Attach to all schemes in this project for automatic per-build execution
+            for sc in glob.glob(os.path.join(p, "xcshareddata", "xcschemes", "*.xcscheme")) + glob.glob(os.path.join(p, "xcuserdata", "*", "xcschemes", "*.xcscheme")):
+                s_res = attach_to_xcscheme(sc)
+                results.append(s_res)
     else:
         xcconfig = generate_xcconfig(abs_target, mode)
         results.append({
