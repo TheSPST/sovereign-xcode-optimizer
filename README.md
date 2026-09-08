@@ -83,6 +83,29 @@ sovereign-xcode-optimizer
 
 ---
 
+## 🤖 AI Assistant Integration (Cursor / Claude Desktop / Antigravity MCP Server)
+
+Let your AI coding assistant audit and optimize your Xcode projects automatically!
+Add this to your `claude_desktop_config.json` or Cursor MCP settings:
+
+```json
+{
+  "mcpServers": {
+    "sovereign-xcode": {
+      "command": "sovereign-xcode-mcp"
+    }
+  }
+}
+```
+
+### Available MCP Tools:
+- `sovereign_xcode_audit`: Scans `.xcodeproj` and background pods for compile bottlenecks.
+- `sovereign_xcode_optimize`: 1-click build speedup (Smart Scoped Indexing, dSYM bypass, max Swift compile threads).
+- `sovereign_xcode_restore`: Restores factory backups bit-for-bit.
+- `sovereign_xcode_license_status`: Checks 7-day trial and Yearly Pro license status.
+
+---
+
 ## ⚙️ Available CLI Modes
 
 | Command Flag | Mode | Best For |

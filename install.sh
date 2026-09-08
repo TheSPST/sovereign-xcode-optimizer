@@ -41,12 +41,18 @@ if [ -f "$BIN_SOURCE" ]; then
     chmod +x "${INSTALL_DIR}/sovereign-xcode-optimizer"
     echo "[3/4] Installed Universal Binary to: ${INSTALL_DIR}/sovereign-xcode-optimizer"
 else
-    echo "[!] Binary not in local folder, looking in build artifacts..."
-    if [ -f "${SCRIPT_DIR}/../build/production_release/sovereign_xcode_optimizer_universal" ]; then
-        cp "${SCRIPT_DIR}/../build/production_release/sovereign_xcode_optimizer_universal" "${INSTALL_DIR}/sovereign-xcode-optimizer"
+    echo "[!] Binary not in local folder, looking in build artifacts or bin..."
+    if [ -f "${SCRIPT_DIR}/bin/sovereign-xcode-optimizer" ]; then
+        cp "${SCRIPT_DIR}/bin/sovereign-xcode-optimizer" "${INSTALL_DIR}/sovereign-xcode-optimizer"
         chmod +x "${INSTALL_DIR}/sovereign-xcode-optimizer"
         echo "[3/4] Installed Universal Binary to: ${INSTALL_DIR}/sovereign-xcode-optimizer"
     fi
+fi
+
+if [ -f "${SCRIPT_DIR}/bin/sovereign-xcode-mcp" ]; then
+    cp "${SCRIPT_DIR}/bin/sovereign-xcode-mcp" "${INSTALL_DIR}/sovereign-xcode-mcp"
+    chmod +x "${INSTALL_DIR}/sovereign-xcode-mcp"
+    echo "      Installed AI MCP Server to: ${INSTALL_DIR}/sovereign-xcode-mcp"
 fi
 
 # 4. Initialize Automatic 7-Day Free Trial
@@ -87,9 +93,12 @@ echo "Usage in ANY Xcode Project:"
 echo "  1. CLI in your project folder:"
 echo "     sovereign-xcode-optimizer"
 echo ""
-echo "  2. Xcode SPM Plugin (Zero Install for your team):"
+echo "  2. AI Assistant (Claude Desktop / Cursor / Antigravity MCP Server):"
+echo "     Command: sovereign-xcode-mcp"
+echo ""
+echo "  3. Xcode SPM Plugin (Zero Install for your team):"
 echo "     Add: https://github.com/TheSPST/sovereign-xcode-optimizer"
 echo ""
-echo "  3. Xcode Menu Bar Extension:"
+echo "  4. Xcode Menu Bar Extension:"
 echo "     Editor -> Sovereign Xcode Optimizer -> ⚡ 1-Click Accelerate"
 echo "======================================================================"
