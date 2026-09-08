@@ -144,13 +144,21 @@ Every Mac is automatically eligible for a **Universal 7-Day Free Trial** on firs
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 📩 How to Request a Yearly Pro License:
-1. Run `./activate_optimizer.sh` to display your unique **Machine UDID**.
-2. Send an email to:
-   👉 **`sovereignbyte.tech@gmail.com`**
-   - **Subject:** `Yearly Pro License Request`
-   - **Body:** `Machine UDID: [Your Mac UUID]`
-3. Your cryptographically signed license token will be delivered for instant 1-click offline activation!
+```
+
+### 📩 1-Click License Request:
+Run the following command in your terminal:
+```bash
+./activate_optimizer.sh --buy
+```
+**What happens automatically:**
+1. 🔍 **Auto-fetches** your Mac's unique hardware UDID and specs.
+2. 📋 **Copies** your Machine UDID directly to your clipboard.
+3. ✉️ **Opens** your default Mail client with the subject line and body pre-filled with your UDID and specs addressed to **`sovereignbyte.tech@gmail.com`**!
+
+*Alternatively, you can manually email `sovereignbyte.tech@gmail.com` with Subject `Yearly Pro License Request` and body containing your Machine UDID.*
+
+Your cryptographically signed offline license token will be delivered for instant 1-click activation!
 
 ---
 

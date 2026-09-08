@@ -43,6 +43,26 @@ for arg in "$@"; do
             /usr/bin/python3 ./bin/sovereign_aot_precompiler.py "$TARGET_DIR"
             exit 0
             ;;
+        --buy|--request-license)
+            CURRENT_UUID=$(ioreg -rd1 -c IOPlatformExpertDevice | grep -E 'IOPlatformUUID' | awk -F'"' '{print $4}')
+            CPU_BRAND=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m)
+            echo "======================================================================"
+            echo "⚡ SOVEREIGN XCODE BUILD OPTIMIZER: 1-CLICK LICENSE REQUEST"
+            echo "======================================================================"
+            echo "  • Machine UDID : $CURRENT_UUID"
+            echo "  • Hardware     : $CPU_BRAND"
+            echo -n "$CURRENT_UUID" | pbcopy 2>/dev/null && echo "  ✓ Machine UDID copied to clipboard!"
+            
+            ENCODED_CPU=$(/usr/bin/python3 -c "import urllib.parse; print(urllib.parse.quote('''$CPU_BRAND'''))")
+            MAILTO_URL="mailto:sovereignbyte.tech@gmail.com?subject=Yearly%20Pro%20License%20Request%20-%20${CURRENT_UUID}&body=Hi%20Sovereign%20Byte%20Team,%0A%0AI%20would%20like%20to%20request%20a%20Yearly%20Pro%20License%20(1999/year)%20for%20my%20Mac.%0A%0AMachine%20UDID:%20${CURRENT_UUID}%0AMac%20Hardware:%20${ENCODED_CPU}%0A%0AThank%20you!"
+            
+            echo "  [*] Opening email client with pre-filled details..."
+            open "$MAILTO_URL" 2>/dev/null || true
+            echo "======================================================================"
+            echo "Tip: Just hit 'Send' in your mail client or email: sovereignbyte.tech@gmail.com"
+            echo "======================================================================"
+            exit 0
+            ;;
         *)
             TARGET_DIR="$arg"
             ;;
