@@ -67,9 +67,24 @@ ONLY_ACTIVE_ARCH = YES
 SWIFT_COMPILATION_MODE = singlefile
 """
 
+def find_sovereign_swiftc() -> str:
+    candidates = [
+        "/usr/local/bin/sovereign-swiftc",
+        "/opt/homebrew/bin/sovereign-swiftc",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "sovereign-swiftc"),
+        os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "sovereign-swiftc"))
+    ]
+    for c in candidates:
+        if os.path.exists(c) and os.access(c, os.X_OK):
+            return c
+    return ""
+
 def generate_xcconfig(target_dir: str, mode: str = "dev") -> str:
     xcconfig_path = os.path.join(target_dir, "SovereignSpeed.xcconfig")
     template = XCCONFIG_TURBO_TEMPLATE if mode == "turbo" else XCCONFIG_DEV_TEMPLATE
+    swiftc_bin = find_sovereign_swiftc()
+    if swiftc_bin:
+        template += f"\n// 5. High-Velocity Sovereign Swift Compiler Proxy (CAS Object Cache)\nSWIFT_EXEC = {swiftc_bin}\n"
     with open(xcconfig_path, "w") as f:
         f.write(template)
     return xcconfig_path

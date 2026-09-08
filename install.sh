@@ -55,6 +55,12 @@ if [ -f "${SCRIPT_DIR}/bin/sovereign-xcode-mcp" ]; then
     echo "      Installed AI MCP Server to: ${INSTALL_DIR}/sovereign-xcode-mcp"
 fi
 
+if [ -f "${SCRIPT_DIR}/bin/sovereign-swiftc" ]; then
+    cp "${SCRIPT_DIR}/bin/sovereign-swiftc" "${INSTALL_DIR}/sovereign-swiftc"
+    chmod +x "${INSTALL_DIR}/sovereign-swiftc"
+    echo "      Installed Sovereign Swiftc Proxy (SWIFT_EXEC) to: ${INSTALL_DIR}/sovereign-swiftc"
+fi
+
 # 4. Initialize Automatic 7-Day Free Trial
 echo "[4/4] Activating Automatic 7-Day Universal Free Trial..."
 /usr/bin/python3 - <<EOF
