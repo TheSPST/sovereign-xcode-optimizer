@@ -1,0 +1,33 @@
+# Example GitHub Actions Workflow using Sovereign Xcode Optimizer
+name: iOS Release Build & Shrink
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Sovereign Xcode Optimizer
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/TheSPST/sovereign-xcode-optimizer/main/install.sh | bash
+
+      - name: Build Turbo iOS App
+        run: |
+          sovereign-xcode-optimizer --turbo
+          xcodebuild archive -scheme MyApp -archivePath build/MyApp.xcarchive
+
+      - name: Optimize Release IPA (Shrink by 40%-80%)
+        run: |
+          sovereign-ipa-optimizer optimize build/MyApp.ipa -o build/MyApp_Optimized.ipa
+
+      - name: Upload Compact IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyApp_Optimized.ipa
+          path: build/MyApp_Optimized.ipa

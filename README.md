@@ -53,35 +53,40 @@ Benchmarked on an Apple Silicon Mac against a production iOS app with **902 Coco
 
 ---
 
-## 🚀 Quickstart (3 Universal Ways to Use)
+## 🚀 Quickstart (Effortless Distribution Channels)
 
-### 1. 1-Click Script (Zero Setup)
-Clone the repository and run:
+### 1. Homebrew (Recommended for All Mac Developers)
 ```bash
-git clone https://github.com/TheSPST/sovereign-xcode-optimizer.git
-cd sovereign-xcode-optimizer
-
-# Auto-detects and accelerates any project in the current directory:
-./activate_optimizer.sh
-
-# Or point directly to your Xcode project:
-./activate_optimizer.sh /path/to/MyiOSApp
+brew install TheSPST/sovereign-xcode-optimizer/sovereign-xcode-optimizer
 ```
 
-### 2. Swift Package Manager (SPM) Build Tool Plugin
-Add this package to your Xcode Project dependencies:
+### 2. Universal 1-Line cURL (Zero Git Clone Required)
+```bash
+curl -fsSL https://raw.githubusercontent.com/TheSPST/sovereign-xcode-optimizer/main/install.sh | bash
+```
+
+### 3. Swift Package Manager (SPM) Native Xcode Plugin (Zero Terminal)
+Add this package directly inside Xcode without touching the terminal:
 ```swift
 // In Xcode: File -> Add Package Dependencies...
 https://github.com/TheSPST/sovereign-xcode-optimizer
 ```
 Xcode will automatically run the optimization pass natively before every compilation (`Cmd + B`).
 
-### 3. Native Universal CLI
-Install the universal binary (`arm64` + `x86_64`):
+### 4. Fastlane Plugin (1-Line CI/CD IPA Shrinker)
+In your `Fastfile`:
+```ruby
+lane :release do
+  build_app(scheme: "MyApp")
+  sovereign_ipa_optimize(ipa: "MyApp.ipa") # Slashes size by 40%-80%
+  upload_to_app_store
+end
+```
+
+### 5. Local Git Clone & Run
 ```bash
-sudo ./install.sh
-# Then run anywhere:
-sovereign-xcode-optimizer
+git clone https://github.com/TheSPST/sovereign-xcode-optimizer.git
+cd sovereign-xcode-optimizer && ./activate_optimizer.sh
 ```
 
 ---
