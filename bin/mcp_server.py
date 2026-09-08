@@ -81,6 +81,42 @@ TOOLS = [
             "type": "object",
             "properties": {}
         }
+    },
+    {
+        "name": "sovereign_ipa_audit",
+        "description": "Audits any iOS/iPadOS .ipa file without modifying it, generating a breakdown of Mach-O architectures, symbol bloat, assets, and projected size reductions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ipa_path": {
+                    "type": "string",
+                    "description": "Path to the .ipa file to audit."
+                }
+            },
+            "required": ["ipa_path"]
+        }
+    },
+    {
+        "name": "sovereign_ipa_optimize",
+        "description": "Optimizes any .ipa file by thinning Mach-O slices to arm64, stripping symbol tables, removing bundle junk, quantizing assets, and repackaging with Level 9 max-deflate.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ipa_path": {
+                    "type": "string",
+                    "description": "Path to the input .ipa file."
+                },
+                "output_path": {
+                    "type": "string",
+                    "description": "Optional output path for optimized .ipa file."
+                },
+                "sign_identity": {
+                    "type": "string",
+                    "description": "Optional codesign identity for re-signing (e.g. '-' for ad-hoc or developer cert name)."
+                }
+            },
+            "required": ["ipa_path"]
+        }
     }
 ]
 
@@ -164,6 +200,38 @@ def handle_license(args):
         return f"Error querying license: {str(ex)}"
 
 
+def handle_ipa_audit(args):
+    ipa_path = os.path.abspath(args.get("ipa_path", ""))
+    if not os.path.exists(ipa_path):
+        return f"Error: IPA file '{ipa_path}' not found."
+    cmd = [sys.executable, os.path.join(SCRIPT_DIR, "sovereign_ipa_optimizer.py"), "audit", ipa_path]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True)
+        return proc.stdout
+    except subprocess.CalledProcessError as e:
+        return f"IPA Audit failed (exit code {e.returncode}):\n{e.output}"
+    except Exception as ex:
+        return f"Error auditing IPA: {str(ex)}"
+
+
+def handle_ipa_optimize(args):
+    ipa_path = os.path.abspath(args.get("ipa_path", ""))
+    if not os.path.exists(ipa_path):
+        return f"Error: IPA file '{ipa_path}' not found."
+    cmd = [sys.executable, os.path.join(SCRIPT_DIR, "sovereign_ipa_optimizer.py"), "optimize", ipa_path]
+    if args.get("output_path"):
+        cmd.extend(["-o", os.path.abspath(args["output_path"])])
+    if args.get("sign_identity"):
+        cmd.extend(["--sign", args["sign_identity"]])
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True)
+        return proc.stdout
+    except subprocess.CalledProcessError as e:
+        return f"IPA Optimization failed (exit code {e.returncode}):\n{e.output}"
+    except Exception as ex:
+        return f"Error optimizing IPA: {str(ex)}"
+
+
 def dispatch_tool(name, args):
     if name == "sovereign_xcode_audit":
         return handle_audit(args)
@@ -173,6 +241,10 @@ def dispatch_tool(name, args):
         return handle_restore(args)
     elif name == "sovereign_xcode_license_status":
         return handle_license(args)
+    elif name == "sovereign_ipa_audit":
+        return handle_ipa_audit(args)
+    elif name == "sovereign_ipa_optimize":
+        return handle_ipa_optimize(args)
     else:
         raise ValueError(f"Unknown tool: {name}")
 

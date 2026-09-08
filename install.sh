@@ -61,6 +61,13 @@ if [ -f "${SCRIPT_DIR}/bin/sovereign-swiftc" ]; then
     echo "      Installed Sovereign Swiftc Proxy (SWIFT_EXEC) to: ${INSTALL_DIR}/sovereign-swiftc"
 fi
 
+if [ -f "${SCRIPT_DIR}/bin/sovereign-ipa-optimizer" ]; then
+    cp "${SCRIPT_DIR}/bin/sovereign-ipa-optimizer" "${INSTALL_DIR}/sovereign-ipa-optimizer"
+    cp "${SCRIPT_DIR}/bin/sovereign_ipa_optimizer.py" "${INSTALL_DIR}/sovereign_ipa_optimizer.py" 2>/dev/null || true
+    chmod +x "${INSTALL_DIR}/sovereign-ipa-optimizer"
+    echo "      Installed Universal IPA Optimizer to: ${INSTALL_DIR}/sovereign-ipa-optimizer"
+fi
+
 # 4. Initialize Automatic 7-Day Free Trial
 echo "[4/4] Activating Automatic 7-Day Universal Free Trial..."
 /usr/bin/python3 - <<EOF
