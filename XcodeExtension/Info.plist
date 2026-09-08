@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Sovereign Xcode Optimizer</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.sovereignbyte.xcode.extension</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>$(PRODUCT_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleShortVersionString</key>
+    <string>2.5</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.dt.Xcode.extension.source-editor</string>
+        <key>NSExtensionPrincipalClass</key>
+        <string>$(PRODUCT_MODULE_NAME).SourceEditorExtension</string>
+        <key>XCSourceEditorCommandDefinitions</key>
+        <array>
+            <dict>
+                <key>XCSourceEditorCommandClassName</key>
+                <string>$(PRODUCT_MODULE_NAME).SourceEditorCommand</string>
+                <key>XCSourceEditorCommandIdentifier</key>
+                <string>com.sovereignbyte.xcode.optimize</string>
+                <key>XCSourceEditorCommandName</key>
+                <string>⚡ 1-Click Accelerate Build &amp; Smart Indexing</string>
+            </dict>
+            <dict>
+                <key>XCSourceEditorCommandClassName</key>
+                <string>$(PRODUCT_MODULE_NAME).SourceEditorCommand</string>
+                <key>XCSourceEditorCommandIdentifier</key>
+                <string>com.sovereignbyte.xcode.cleancache</string>
+                <key>XCSourceEditorCommandName</key>
+                <string>🧹 Purge Stale DerivedData &amp; Module Locks</string>
+            </dict>
+            <dict>
+                <key>XCSourceEditorCommandClassName</key>
+                <string>$(PRODUCT_MODULE_NAME).SourceEditorCommand</string>
+                <key>XCSourceEditorCommandIdentifier</key>
+                <string>com.sovereignbyte.xcode.detectslow</string>
+                <key>XCSourceEditorCommandName</key>
+                <string>🔍 Audit Slow Swift Type-Checker Expressions</string>
+            </dict>
+        </array>
+    </dict>
+</dict>
+</plist>

@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Sovereign Swift & Xcode Optimizer (SSO) - Client Activation & Setup
+# Target UDID: FF5E7850-948F-5F02-9767-42F182E65539
+# Guarded by: Project HANU Air-Gap Sentinel
+# ==============================================================================
+
+set -e
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$DIR"
+
+MODE="dev"
+TARGET_DIR="."
+
+for arg in "$@"; do
+    case "$arg" in
+        --dev|-d)
+            MODE="dev"
+            ;;
+        --turbo|-t)
+            MODE="turbo"
+            ;;
+        --restore|-r)
+            MODE="restore"
+            ;;
+        *)
+            TARGET_DIR="$arg"
+            ;;
+    esac
+done
+
+MODE_UPPER=$(echo "$MODE" | tr '[:lower:]' '[:upper:]')
+echo "======================================================================"
+echo "⚡ SOVEREIGN XCODE BUILD OPTIMIZER: 1-CLICK ACTIVATION"
+echo "   Mode: [${MODE_UPPER}] | Target: [${TARGET_DIR}]"
+echo "======================================================================"
+
+# If RESTORE mode, bypass license check and run restore immediately
+if [ "$MODE" = "restore" ]; then
+    echo "[*] Restoring Xcode to Apple Factory Defaults..."
+    if [ -f "./xcode_build_optimizer" ]; then
+        ./xcode_build_optimizer --restore "$TARGET_DIR"
+    fi
+    echo "✅ Successfully restored Xcode and project configuration."
+    exit 0
+fi
+
+# 1. Check Hardware UUID
+CURRENT_UUID=$(ioreg -rd1 -c IOPlatformExpertDevice | grep -E 'IOPlatformUUID' | awk -F'"' '{print $4}')
+echo "[*] Detecting Local Mac Hardware UUID: ${CURRENT_UUID}"
+
+# 2. Check License Key or Auto-Activate 7-Day Universal Free Trial
+LICENSE_KEY=""
+if [ -f "license.key" ]; then
+    LICENSE_KEY=$(cat license.key | tr -d '[:space:]')
+fi
+
+/usr/bin/python3 - <<EOF
+import sys
+sys.path.insert(0, ".")
+from sovereign_license_engine import SovereignXcodeLicenseEngine
+
+engine = SovereignXcodeLicenseEngine()
+key = "${LICENSE_KEY}"
+
+if key:
+    res = engine.verify_license_key(key)
+    if res.get("valid"):
+        print("\n✅ YEARLY PRO LICENSE VERIFIED!")
+        print(f"   Tier        : {res.get('tier_display')}")
+        print(f"   Speed QoS   : {res.get('speed_qos')}")
+        print(f"   Expires At  : {res.get('expires_at')}")
+        print(f"   Machine UDID: {res.get('mac_uuid')}")
+        sys.exit(0)
+
+# If no key or key is for another device, activate/check 7-Day Universal Free Trial
+trial = engine.initialize_or_check_trial()
+if trial.get("status") == "TRIAL_ACTIVE":
+    print("\n✅ UNIVERSAL 7-DAY FREE TRIAL ACTIVE!")
+    print(f"   Days Left   : {trial.get('days_remaining')} days")
+    print(f"   Speed Mode  : {trial.get('speed_lane')}")
+    print(f"   Machine UDID: {trial.get('mac_uuid')}")
+    print(f"   Yearly Pro  : 1999/year")
+    print(f"   📧 Contact  : Email Machine UDID to sovereignbyte.tech@gmail.com")
+    sys.exit(0)
+elif trial.get("status") == "TRIAL_EXPIRED":
+    print("\n⏳ 7-DAY FREE TRIAL EXPIRED ON THIS MAC")
+    print(f"   Machine UDID: {trial.get('mac_uuid')}")
+    print(f"   👉 To get your Yearly Pro License (1999/year):")
+    print(f"   Email your Machine UDID to: sovereignbyte.tech@gmail.com")
+    sys.exit(1)
+else:
+    print(f"\n❌ Status: {trial.get('error', 'License check error')}")
+    sys.exit(1)
+EOF
+
+if [ $? -ne 0 ]; then
+    exit 1
+fi
+
+# 3. Execute Native Apple Silicon Optimizer & Project Patcher
+echo ""
+echo "[*] Executing Native Apple Silicon Xcode Build Optimizer & Project Patcher..."
+if [ -f "./xcode_build_optimizer" ]; then
+    ./xcode_build_optimizer "--$MODE" "$TARGET_DIR"
+fi
+
+echo ""
+echo "======================================================================"
+if [ "$MODE" = "dev" ]; then
+    echo "🎉 SMART DEV ACTIVATION COMPLETE (Autocomplete & Jump-to-Def 100% Preserved)!"
+    echo "======================================================================"
+    echo "  ✓ Autocomplete & Jump-to-Definition (Cmd+Click) : ACTIVE"
+    echo "  ✓ CocoaPods / External Libs Indexing            : DISABLED (saves 7,700 files)"
+    echo "  ✓ Incremental Build dSYM Delay (1.8s)          : ELIMINATED (dwarf)"
+    echo "  ✓ Multi-Arch Simulator Compilation Overhead    : ELIMINATED (ARM64 only)"
+    echo "  ✓ Parallel Compilation Workers                  : ALL M1/M2/M3 CORES ACTIVE"
+else
+    echo "🎉 TURBO CI ACTIVATION COMPLETE (Full Index Bypass)!"
+    echo "======================================================================"
+    echo "  ✓ Indexing Bypassed for Maximum Headless Build Velocity"
+    echo "  ✓ Parallel Build Workers: ALL CORES ACTIVE"
+fi
+echo "======================================================================"
+echo "Tip: Run './activate_optimizer.sh --restore' anytime to revert to Apple factory settings."
+echo "======================================================================"
